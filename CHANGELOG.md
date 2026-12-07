@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.0.1 — 2026-12-07
+
+### Fixed
+- OpenCode loads a plugin once per project location, so one server ran several
+  instances that each handled every event: every title change was written and
+  logged 2-3 times and each sweep ran `gh` several times. Instances now share a
+  process-wide claim: one handles an event, one runs a sweep, one logs the
+  startup line (the others log theirs at debug). A claim held by a closed
+  instance never blocks its successor, so hot reload still works.
+- A read-only or missing state directory (containers, HassOS) now falls back
+  quietly to `<tmpdir>/opencode-autotitle/autotitle.log` instead of switching
+  file logging off.
+- README: the config key is `plugins` (not `plugin`).
+
+### Added
+- `pid=` in the startup line.
+
 ## 1.0.0 — 2026-12-07
 
 First packaged release. Behaviour of the title rules is unchanged from the

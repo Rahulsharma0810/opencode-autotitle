@@ -14,11 +14,11 @@ done, blocked or shipped.
 
 ## Install
 
-Add it to the `plugin` list in `opencode.json`:
+Add it to the `plugins` list in `opencode.json`:
 
 ```jsonc
 {
-  "plugin": [
+  "plugins": [
     "@rahulsharma0810/opencode-autotitle"
     // with options:
     // ["@rahulsharma0810/opencode-autotitle", { "sweepMinutes": 10, "logLevel": "warn" }]
@@ -61,7 +61,7 @@ source is used. The plugin never throws.
 | `ghPath` | `OPENCODE_AUTOTITLE_GH` | `"gh"` | `gh` binary. |
 | `ghTimeoutMs` | `OPENCODE_AUTOTITLE_GH_TIMEOUT_MS` | `20000` | Hard timeout per `gh` call (1000–600000); the process is killed. |
 | `logLevel` | `OPENCODE_AUTOTITLE_LOG_LEVEL` | `"info"` | `off` · `error` · `warn` · `info` · `debug`. `OPENCODE_AUTOTITLE_DEBUG=1` is shorthand for `debug` at the env tier. |
-| `logFile` | `OPENCODE_AUTOTITLE_LOG_FILE` | `$XDG_STATE_HOME/opencode-autotitle/autotitle.log` (else `~/.local/state/…`, else the temp dir) | Log file. |
+| `logFile` | `OPENCODE_AUTOTITLE_LOG_FILE` | `$XDG_STATE_HOME/opencode-autotitle/autotitle.log` (else `~/.local/state/…`, else the temp dir) | Log file. If it cannot be written (read-only home, container), logging falls back to `<tmpdir>/opencode-autotitle/autotitle.log`. |
 | `logMaxBytes` | `OPENCODE_AUTOTITLE_LOG_MAX_BYTES` | `262144` | Rotates to `<file>.1` at this size, so disk use stays under about 2×. |
 
 Example `~/.config/opencode/opencode-autotitle.json`:
@@ -69,6 +69,12 @@ Example `~/.config/opencode/opencode-autotitle.json`:
 ```json
 { "sweepMinutes": 10, "emoji": { "progress": "🔧" }, "logLevel": "warn" }
 ```
+
+### Several instances
+
+OpenCode loads a plugin once per project location, so one server can run several
+instances that see the same events. They share a process-wide claim, so each
+event, each sweep and the startup line is handled once.
 
 ### Logging
 
@@ -79,7 +85,7 @@ exist on this machine, gh not authenticated, gh timeout) are logged once, not on
 every sweep.
 
 ```
-2026-12-07T17:02:11.402Z INFO  opencode-autotitle 1.0.0 enabled: emoji=🚧✅📣🚀⏸️📦 prMergeCheck=on(default) sweep=5m(default) ghTimeoutMs=20000(default) logLevel=info(default) configFile=none node=v26.14.0
+2026-12-07T17:02:11.402Z INFO  opencode-autotitle 1.0.0 enabled: emoji=🚧✅📣🚀⏸️📦 prMergeCheck=on(default) sweep=5m(default) ghTimeoutMs=20000(default) logLevel=info(default) configFile=none node=v26.14.0 pid=4242
 2026-12-07T17:03:40.118Z INFO  ses_abc "Plan mode bug" -> "🚧 Plan mode bug"
 2026-12-07T17:08:11.900Z WARN  PR check skipped: session directory "/Users/x/repo" does not exist on this machine
 ```

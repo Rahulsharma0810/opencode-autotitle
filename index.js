@@ -60,7 +60,7 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 
-const VERSION = "1.0.0"
+const VERSION = "1.0.1"
 
 const DEFAULT_EMOJI = {
   progress: "🚧",
@@ -277,9 +277,11 @@ function redactor(env = process.env) {
 function makeLogger({ level = "info", file, maxBytes = DEFAULTS.logMaxBytes, stderr = false, env = process.env, now = () => new Date() } = {}) {
   let threshold = LEVELS[level] ?? LEVELS.info
   const redact = redactor(env)
+  let target = file
   let fileOk = Boolean(file) && threshold > 0
   let fileFailed = false
   let ensured = false
+  let triedFallback = false
   const once = new Set()
 
   const write = (lvl, msg) => {
@@ -293,22 +295,35 @@ function makeLogger({ level = "info", file, maxBytes = DEFAULTS.logMaxBytes, std
     if (!fileOk) return
     try {
       if (!ensured) {
-        fs.mkdirSync(path.dirname(file), { recursive: true })
+        fs.mkdirSync(path.dirname(target), { recursive: true })
         ensured = true
       }
       let size = 0
       try {
-        size = fs.statSync(file).size
+        size = fs.statSync(target).size
       } catch {}
       if (size + line.length > maxBytes) {
         try {
-          fs.renameSync(file, `${file}.1`)
+          fs.renameSync(target, `${target}.1`)
         } catch {
-          fs.truncateSync(file, 0)
+          fs.truncateSync(target, 0)
         }
       }
-      fs.appendFileSync(file, line)
+      fs.appendFileSync(target, line)
     } catch (err) {
+      // Read-only or missing state dir (containers, HassOS): quietly fall back
+      // to the temp dir once; if that fails too, file logging is off.
+      if (!triedFallback) {
+        triedFallback = true
+        try {
+          const alt = path.join(os.tmpdir(), "opencode-autotitle", "autotitle.log")
+          if (alt !== target) {
+            target = alt
+            ensured = false
+            return write(lvl, msg)
+          }
+        } catch {}
+      }
       fileOk = false
       if (!fileFailed) {
         fileFailed = true
@@ -502,6 +517,21 @@ function makeGh({ ghPath, timeoutMs, log, env = process.env, children = new Set(
 
 const noop = () => {}
 
+// OpenCode loads a plugin once per location (project directory), so one server
+// can run several instances that all see the same event stream. They share this
+// process-wide registry so one event is handled, and one sweep run, only once.
+// A claim held by a closed instance (hot reload) never blocks its successor.
+const shared = (globalThis[Symbol.for("opencode-autotitle.shared")] ??= { claims: new Map(), started: null })
+function claim(self, key, windowMs) {
+  const now = Date.now()
+  const c = shared.claims.get(key)
+  if (c && c.owner !== self && !c.owner.closed && now - c.at < windowMs) return false
+  if (shared.claims.size > 500) for (const [k, v] of shared.claims) if (v.owner.closed || now - v.at > 3600_000) shared.claims.delete(k)
+  shared.claims.set(key, { owner: self, at: now })
+  return true
+}
+const EVENT_CLAIM_MS = 3000
+
 async function setup(ctx) {
   let config, warnings, sources, configFile
   try {
@@ -540,6 +570,7 @@ async function start(ctx, config, sources, configFile, log) {
   const E = config.emoji
   const parse = (title) => parseTitle(title, vocab)
   let closed = false
+  const self = { closed: false }
 
   // Per-session record: { topic, emoji } = topic seen at the last stamp and
   // the emoji the plugin itself wrote (null when it never wrote one).
@@ -704,6 +735,7 @@ async function start(ctx, config, sources, configFile, log) {
           if (!phase) continue
           const sessionID = eventProps(event).sessionID
           if (!sessionID) continue
+          if (!claim(self, `${sessionID}|${phase}`, EVENT_CLAIM_MS)) continue // another instance has it
           serial(sessionID, () => handle(sessionID, phase))
         }
       } catch (err) {
@@ -724,7 +756,7 @@ async function start(ctx, config, sources, configFile, log) {
   const sweepOn = config.prMergeCheck && config.sweepMinutes > 0 && Boolean(ctx.session?.list)
   if (sweepOn) {
     const every = config.sweepMinutes * 60_000
-    const run = () => sweep().catch((err) => log.error(`sweep failed: ${errText(err)}`))
+    const run = () => (claim(self, "sweep", every / 2) ? sweep() : Promise.resolve()).catch((err) => log.error(`sweep failed: ${errText(err)}`))
     firstTimer = setTimeout(run, Math.min(5_000, every))
     firstTimer.unref?.()
     timer = setInterval(run, every)
@@ -732,7 +764,11 @@ async function start(ctx, config, sources, configFile, log) {
   }
 
   const shown = (k) => `${k}=${config[k]}(${sources[k]})`
-  log.info(
+  // One startup line per process: further instances (one per project location)
+  // log theirs at debug. A reload after cleanup logs at info again.
+  const first = !shared.started || shared.started.closed || shared.started === self
+  if (first) shared.started = self
+  log[first ? "info" : "debug"](
     `opencode-autotitle ${VERSION} enabled: ${[
       `emoji=${ROLES.map((r) => E[r]).join("")}`,
       `prMergeCheck=${config.prMergeCheck ? "on" : "off"}(${sources.prMergeCheck})`,
@@ -741,12 +777,14 @@ async function start(ctx, config, sources, configFile, log) {
       shown("logLevel"),
       `configFile=${configFile ?? "none"}`,
       `node=${process.version}`,
+      `pid=${process.pid}`,
     ].join(" ")}`,
   )
 
   return () => {
     if (closed) return
     closed = true
+    self.closed = true
     try {
       abort.abort()
       if (timer) clearInterval(timer)

@@ -1,6 +1,6 @@
 {
   "name": "@rahulsharma0810/opencode-autotitle",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "OpenCode V2 plugin: keeps the status emoji (🚧 ✅ ⏸️ 📣 🚀) on session titles current, including a gh-verified 📣 → 🚀 on merged PRs.",
   "type": "module",
   "main": "index.js",

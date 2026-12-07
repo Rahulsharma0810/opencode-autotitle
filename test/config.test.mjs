@@ -119,7 +119,7 @@ test("default-on logging: one redacted startup line, title changes at info, noth
     const log = iso.readLog()
     const startup = log.split("\n").filter((l) => /enabled:/.test(l))
     assert.equal(startup.length, 1)
-    assert.match(startup[0], /opencode-autotitle 1\.0\.0 enabled:.*prMergeCheck=off/)
+    assert.match(startup[0], /opencode-autotitle \d+\.\d+\.\d+ enabled:.*prMergeCheck=off.*pid=\d+/)
     assert.ok(!startup[0].includes(iso.dir), "temp home must be redacted")
     assert.match(log, /INFO\s+c1 "Audit" -> "🚧 Audit"/)
     assert.ok(!/DEBUG/.test(log))
