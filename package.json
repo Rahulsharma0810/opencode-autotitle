@@ -1,0 +1,42 @@
+{
+  "name": "@rahulsharma0810/opencode-autotitle",
+  "version": "1.0.0",
+  "description": "OpenCode V2 plugin: keeps the status emoji (🚧 ✅ ⏸️ 📣 🚀) on session titles current, including a gh-verified 📣 → 🚀 on merged PRs.",
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js"
+  },
+  "files": [
+    "index.js",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "check": "node --check index.js",
+    "test": "node --test test/*.test.mjs"
+  },
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "session-title",
+    "emoji"
+  ],
+  "author": "Rahul Sharma",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Rahulsharma0810/opencode-autotitle.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Rahulsharma0810/opencode-autotitle/issues"
+  },
+  "homepage": "https://github.com/Rahulsharma0810/opencode-autotitle#readme",
+  "engines": {
+    "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
